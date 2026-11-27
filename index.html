@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Toda la Vida de una Flor 3D</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: radial-gradient(circle at 50% 45%, #1c1433 0%, #090612 70%, #020105 100%);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      color: white;
+      user-select: none;
+    }
+    #topHud {
+      position: absolute;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 90%;
+      max-width: 380px;
+      z-index: 10;
+    }
+    .life-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      margin-bottom: 6px;
+      color: #bde0fe;
+      text-shadow: 0 0 8px rgba(189, 224, 254, 0.6);
+    }
+    .life-track {
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    #lifeFill {
+      width: 100%;
+      height: 100%;
+      background: linear-gradient(90deg, #4cc9f0, #ff4d6d, #ffd166);
+      box-shadow: 0 0 12px #ff4d6d;
+      border-radius: 10px;
+    }
+    #bottomHud {
+      position: absolute;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 90%;
+      max-width: 400px;
+      z-index: 10;
+    }
+    .status-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      margin-bottom: 10px;
+    }
+    #dayLabel {
+      color: #ffffff;
+      text-shadow: 0 0 10px rgba(255, 255, 255, 0.6);
+    }
+    #phaseLabel {
+      color: #ff8fa3;
+      text-shadow: 0 0 12px rgba(255, 143, 163, 0.9);
+      text-transform: uppercase;
+    }
+    .timeline {
+      position: relative;
+      width: 100%;
+      height: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .timeline-line {
+      position: absolute;
+      left: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 100%;
+      height: 2px;
+      background: rgba(255, 255, 255, 0.2);
+      z-index: 1;
+    }
+    #timelineProgress {
+      position: absolute;
+      left: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 0%;
+      height: 2px;
+      background: linear-gradient(90deg, #48cae4, #ff70a6);
+      box-shadow: 0 0 8px #ff70a6;
+      z-index: 2;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #2b2d42;
+      border: 1.5px solid rgba(255, 255, 255, 0.4);
+      z-index: 3;
+      transition: background 0.3s, box-shadow 0.3s;
+    }
+    .dot.active {
+      background: #ffffff;
+      border-color: #ff70a6;
+      box-shadow: 0 0 10px #ff70a6;
+    }
+    .btn-row {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+    }
+    button {
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      padding: 8px 18px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.8px;
+      border-radius: 20px;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+    }
+  </style>
+  <script src="https://unpkg.com"></script>
+</head>
+<body>
+
+  <div id="topHud">
+    <div class="life-row">
+      <span>VIDA DE LA FLOR</span>
+      <span id="lifePercent">100%</span>
+    </div>
+    <div class="life-track">
+      <div id="lifeFill"></div>
+    </div>
+  </div>
+
+  <div id="bottomHud">
+    <div class="status-row">
+      <span id="dayLabel">DÍA 000</span>
+      <span id="phaseLabel">SEMILLA</span>
+    </div>
+    <div class="timeline">
+      <div class="timeline-line"></div>
+      <div id="timelineProgress"></div>
+      <div class="dot active" id="d0"></div>
+      <div class="dot" id="d1"></div>
+      <div class="dot" id="d2"></div>
+      <div class="dot" id="d3"></div>
+      <div class="dot" id="d4"></div>
+    </div>
+    <div class="btn-row">
+      <button id="restartBtn">REINICIAR</button>
+      <button id="speedBtn">VELOCIDAD: 1X</button>
+    </div>
+  </div>
+
+  <script>
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+    camera.position.set(0, 3.4, 11.2);
+    camera.lookAt(0, 2.2, 0);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    document.body.appendChild(renderer.domElement);
+
+    // Textura brillante para partículas
+    function createGlowTexture() {
+      const canvas = document.createElement('canvas');
+      canvas.width = 64;
+      canvas.height = 64;
+      const ctx = canvas.getContext('2d');
+      const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+      grad.addColorStop(0.25, 'rgba(255, 235, 252, 0.9)');
+      grad.addColorStop(0.6, 'rgba(200, 110, 255, 0.3)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 64, 64);
+      return new THREE.CanvasTexture(canvas);
+    }
+
+    const glowTex = createGlowTexture();
+    const worldGroup = new THREE.Group();
+    scene.add(worldGroup);
+
+    // --- TEXTO ORBITAL EN 3D ALREDEDOR DE LA FLOR ---
+    function createOrbitTextRing(text, radius, yPos, colorHex) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 2048;
+      canvas.height = 160;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.font = 'bold 46px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = colorHex;
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = '#ffffff';
+
+      // Repetir frase a lo largo del anillo para envolver toda la flor
+      const fullText = text + '   ✦   ' + text + '   ✦   ';
+      ctx.fillText(fullText, canvas.width / 2, canvas.height / 2);
+
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.needsUpdate = true;
+
+      const geo = new THREE.CylinderGeometry(radius, radius, 0.52, 64, 1, true);
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        opacity: 0.92
+      });
+
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.y = yPos;
+      return { mesh, mat, ctx, canvas, tex, currentText: text };
+    }
+
+    function updateOrbitText(ringObj, newText, colorHex) {
+      if (ringObj.currentText === newText) return;
+      ringObj.currentText = newText;
+      const { ctx, canvas, tex } = ringObj;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.font = 'bold 46px "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = colorHex;
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = '#ffffff';
+      const fullText = newText + '   ✦   ' + newText + '   ✦   ';
+      ctx.fillText(fullText, canvas.width / 2, canvas.height / 2);
+      tex.needsUpdate = true;
+    }
+
+    // Crear 2 anillos de texto que orbitan alrededor de la flor
+    const topOrbitRing = createOrbitTextRing('TODA LA VIDA DE UNA FLOR', 2.45, 4.35, '#ff4d6d');
+    const midOrbitRing = createOrbitTextRing('UNA SEMILLA CAE EN LA OSCURIDAD', 2.25, 1.85, '#4cc9f0');
+    topOrbitRing.mesh.rotation.z = 0.08;
+    midOrbitRing.mesh.rotation.z = -0.06;
+    worldGroup.add(topOrbitRing.mesh, midOrbitRing.mesh);
+
+    // --- SUELO ESTELAR CON ONDAS DE LUZ ---
+    const groundCount = 4200;
+    const groundGeo = new THREE.BufferGeometry();
+    const groundPos = new Float32Array(groundCount * 3);
+    const groundCol = new Float32Array(groundCount * 3);
+
+    for (let i = 0; i < groundCount; i++) {
+      const r = Math.pow(Math.random(), 0.65) * 4.8;
+      const theta = Math.random() * Math.PI * 2;
+      const ripple = Math.sin(r * 4.5) * 0.03;
+      groundPos.set([Math.cos(theta) * r, ripple + (Math.random() - 0.5) * 0.04, Math.sin(theta) * r], i * 3);
+      const glow = 1 - (r / 4.8);
+      groundCol.set([0.45 * glow + 0.12, 0.35 * glow + 0.12, 0.85 * glow + 0.25], i * 3);
+    }
+    groundGeo.setAttribute('position', new THREE.BufferAttribute(groundPos, 3));
+    groundGeo.setAttribute('color', new THREE.BufferAttribute(groundCol, 3));
+    const groundMat = new THREE.PointsMaterial({
+      size: 0.095,
+      map: glowTex,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+    worldGroup.add(new THREE.Points(groundGeo, groundMat));
+
+    // --- PARTÍCULAS DE LA FLOR MEJORADA (19,000 puntos) ---
+    const totalPoints = 19000;
+    const flowerGeo = new THREE.BufferGeometry();
+    const positions = new Float32Array(totalPoints * 3);
+    const colors = new Float32Array(totalPoints * 3);
+
+    const pType = new Uint8Array(totalPoints); // 0: semilla, 1: tallo, 2: hojas, 3: pétalos, 4: corazón dorado, 5: luciérnagas
+    const pData1 = new Float32Array(totalPoints);
+    const pData2 = new Float32Array(totalPoints);
+    const pData3 = new Float32Array(totalPoints);
+    const pRing = new Uint8Array(totalPoints);
+
+    let idx = 0;
+    // 0. Semilla (700 puntos)
+    for (let i = 0; i < 700; i++, idx++) {
+      pType[idx] = 0;
+      const u = Math.random() * Math.PI * 2;
+      const v = Math.acos(2 * Math.random() - 1);
+      const r = Math.pow(Math.random(), 0.4) * 0.22;
+      pData1[idx] = Math.sin(v) * Math.cos(u) * r * 0.75;
+      pData2[idx] = Math.cos(v) * r * 1.45;
+      pData3[idx] = Math.sin(v) * Math.sin(u) * r * 0.75;
+    }
+
+    // 1. Tallo elegante (2,800 puntos)
+    for (let i = 0; i < 2800; i++, idx++) {
+      pType[idx] = 1;
+      pData1[idx] = Math.random();
+      pData2[idx] = Math.random() * Math.PI * 2;
+      pData3[idx] = Math.pow(Math.random(), 0.5) * 0.085;
+    }
+
+    // 2. Hojas con nervaduras (2,800 puntos - 4 hojas)
+    for (let i = 0; i < 2800; i++, idx++) {
+      pType[idx] = 2;
+      pRing[idx] = i % 4;
+      pData1[idx] = Math.random();
+      pData2[idx] = (Math.random() - 0.5) * 2;
+      pData3[idx] = Math.random();
+    }
+
+    // 3. Pétalos en 5 capas abundantes (10,200 puntos)
+    for (let i = 0; i < 10200; i++, idx++) {
+      pType[idx] = 3;
+      const ring = i % 5; // 5 anillos de pétalos
+      pRing[idx] = ring;
+      const petalsInRing = ring * 4 + 6;
+      const petalIdx = Math.floor(Math.random() * petalsInRing);
+      pData1[idx] = (petalIdx / petalsInRing) * Math.PI * 2 + ring * 0.28;
+      pData2[idx] = Math.pow(Math.random(), 0.85); // concentración luminosa en bordes
+      // Concentrar puntos en borde y vena central del pétalo para que sea más definido
+      const edgeBias = Math.random() < 0.45 ? (Math.random() < 0.5 ? -1 : 1) * (0.75 + Math.random() * 0.25) : (Math.random() - 0.5) * 1.6;
+      pData3[idx] = edgeBias;
+    }
+
+    // 4. Corazón y estambres dorados (1,100 puntos)
+    for (let i = 0; i < 1100; i++, idx++) {
+      pType[idx] = 4;
+      pData1[idx] = Math.random() * Math.PI * 2;
+      pData2[idx] = Math.random();
+      pData3[idx] = Math.random() * 0.35;
+    }
+
+    // 5. Luciérnagas mágicas flotantes (1,400 puntos)
+    for (; idx < totalPoints; idx++) {
+      pType[idx] = 5;
+      pData1[idx] = Math.random() * Math.PI * 2;
+      pData2[idx] = 0.6 + Math.random() * 2.4;
+      pData3[idx] = Math.random() * 5.2;
+    }
+
+    flowerGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    flowerGeo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+    const flowerMat = new THREE.PointsMaterial({
+      size: 0.115,
+      map: glowTex,
+      vertexColors: true,
+      transparent: true,
+      opacity: 1,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false
+    });
+
+    worldGroup.add(new THREE.Points(flowerGeo, flowerMat));
+
+    // Paleta de colores enriquecida
+    const colCyan = new THREE.Color(0x00f5d4);
+    const colEmerald = new THREE.Color(0x00bbf9);
+    const colWhiteCore = new THREE.Color(0xffffff);
+    const colRoseNeon = new THREE.Color(0xff4d6d);
+    const colMagenta = new THREE.Color(0xf72585);
+    const colViolet = new THREE.Color(0x7209b7);
+    const colGold = new THREE.Color(0xffd166);
+    const colDead = new THREE.Color(0x4a4e69);
+
+    let currentDay = 0;
+    const maxDays = 80;
+    let speed = 1;
+
+    const dayLabel = document.getElementById('dayLabel');
+    const phaseLabel = document.getElementById('phaseLabel');
+    const lifePercentEl = document.getElementById('lifePercent');
+    const lifeFill = document.getElementById('lifeFill');
+    const timelineProgress = document.getElementById('timelineProgress');
+    const dots = [
+      document.getElementById('d0'),
+      document.getElementById('d1'),
+      document.getElementById('d2'),
+      document.getElementById('d3'),
+      document.getElementById('d4')
+    ];
+
+    function formatDay(d) {
+      const n = Math.min(80, Math.floor(d));
+      return n < 10 ? 'DÍA 00' + n : 'DÍA 0' + n;
+    }
+
+    document.getElementById('restartBtn').addEventListener('click', () => {
+      currentDay = 0;
+      flowerMat.opacity = 1;
+      groundMat.opacity = 0.85;
+      topOrbitRing.mat.opacity = 0.92;
+      midOrbitRing.mat.opacity = 0.92;
+    });
+
+    document.getElementById('speedBtn').addEventListener('click', (e) => {
+      speed = speed === 1 ? 2.5 : (speed === 2.5 ? 5 : 1);
+      e.target.textContent = 'VELOCIDAD: ' + speed + 'X';
+    });
+
+    let dragging = false;
+    let prevX = 0;
+    window.addEventListener('pointerdown', (e) => { dragging = true; prevX = e.clientX; });
+    window.addEventListener('pointerup', () => { dragging = false; });
+    window.addEventListener('pointermove', (e) => {
+      if (dragging) {
+        worldGroup.rotation.y += (e.clientX - prevX) * 0.012;
+        prevX = e.clientX;
+      }
+    });
+
+    function smoothstep(edge0, edge1, x) {
+      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    }
+
+    const clock = new THREE.Clock();
+    const tempColor = new THREE.Color();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = clock.getDelta();
+      const elapsed = clock.getElapsedTime();
+
+      if (currentDay < maxDays) {
+        currentDay = Math.min(maxDays, currentDay + dt * 1.45 * speed);
+      }
+
+      const lifeNorm = currentDay / maxDays;
+      dayLabel.textContent = formatDay(currentDay);
+      timelineProgress.style.width = (lifeNorm * 100) + '%';
+
+      dots.forEach((dot, i) => {
+        if (lifeNorm >= i * 0.24) dot.classList.add('active');
+        else dot.classList.remove('active');
+      });
+
+      let health = 1;
+      if (currentDay > 42) {
+        health = Math.max(0, 1 - (currentDay - 42) / 38);
+      }
+      const healthPct = Math.round(health * 100);
+      lifePercentEl.textContent = healthPct + '%';
+      lifeFill.style.width = healthPct + '%';
+
+      // Actualizar fase y texto que orbita alrededor de la flor
+      if (currentDay < 8) {
+        phaseLabel.textContent = 'SEMILLA';
+        updateOrbitText(midOrbitRing, 'UNA SEMILLA CAE EN LA TIERRA', '#4cc9f0');
+      } else if (currentDay < 22) {
+        phaseLabel.textContent = 'GERMINANDO';
+        updateOrbitText(midOrbitRing, 'BROTA LA VIDA HACIA LA LUZ', '#00f5d4');
+      } else if (currentDay < 48) {
+        phaseLabel.textContent = 'FLORACIÓN';
+        updateOrbitText(midOrbitRing, 'FLORECE EN TODO SU ESPLENDOR', '#ff4d6d');
+      } else if (currentDay < 70) {
+        phaseLabel.textContent = 'MARCHITANDO';
+        updateOrbitText(midOrbitRing, 'LOS PÉTALOS CAEN CON EL TIEMPO', '#b5179e');
+      } else if (currentDay < 80) {
+        phaseLabel.textContent = 'DESVANECIENDO';
+        updateOrbitText(midOrbitRing, 'VOLVIENDO AL POLVO DE ESTRELLAS', '#7209b7');
+      } else {
+        phaseLabel.textContent = 'DÍA 080 • FIN';
+        updateOrbitText(midOrbitRing, 'EL CICLO DE LA VIDA TERMINÓ', '#6c757d');
+      }
+
+      const seedFall = smoothstep(0, 7, currentDay);
+      const seedFade = 1 - smoothstep(6, 10, currentDay);
+      const stemGrow = smoothstep(7, 24, currentDay);
+      const droop = smoothstep(42, 72, currentDay);
+      const vanish = 1 - smoothstep(68, 80, currentDay);
+
+      flowerMat.opacity = vanish;
+      groundMat.opacity = 0.25 + 0.6 * vanish;
+      topOrbitRing.mat.opacity = 0.25 + 0.7 * vanish;
+      midOrbitRing.mat.opacity = vanish * 0.95;
+
+      // Rotación continua de los textos alrededor de la flor
+      topOrbitRing.mesh.rotation.y -= 0.008;
+      midOrbitRing.mesh.rotation.y += 0.011;
+
+      const maxStemHeight = 3.55 - droop * 0.65;
+      const currentStemTop = stemGrow * maxStemHeight;
+      midOrbitRing.mesh.position.y = Math.max(1.2, currentStemTop * 0.62);
+
+      for (let i = 0; i < totalPoints; i++) {
+        const type = pType[i];
+        const i3 = i * 3;
+
+        if (type === 0) {
+          const sy = (1 - seedFall) * 5.2;
+          positions[i3] = pData1[i];
+          positions[i3 + 1] = sy + pData2[i];
+          positions[i3 + 2] = pData3[i];
+          tempColor.copy(colGold).lerp(colWhiteCore, 0.5).multiplyScalar(seedFade);
+        }
+        else if (type === 1) {
+          const hNorm = pData1[i];
+          const y = hNorm * currentStemTop;
+          const bend = Math.sin(hNorm * Math.PI) * 0.14 + Math.pow(hNorm, 2) * droop * 0.55;
+          const rad = pData3[i] * (1 - hNorm * 0.35) * (stemGrow > 0.01 ? 1 : 0);
+
+          positions[i3] = Math.cos(pData2[i]) * rad + bend;
+          positions[i3 + 1] = y;
+          positions[i3 + 2] = Math.sin(pData2[i]) * rad;
+
+          tempColor.copy(colCyan).lerp(colEmerald, hNorm).lerp(colDead, droop * 0.85);
+          if (stemGrow <= 0.01) tempColor.setRGB(0, 0, 0);
+        }
+        else if (type === 2) {
+          const leafIdx = pRing[i];
+          const attachH = 0.26 + leafIdx * 0.16;
+          const leafGrow = smoothstep(10 + leafIdx * 2.5, 22 + leafIdx * 2.5, currentDay);
+          const side = leafIdx % 2 === 0 ? 1 : -1;
+
+          const u = pData1[i] * leafGrow;
+          const v = pData2[i];
+          const width = Math.sin(u * Math.PI) * 0.4;
+          const lx = side * u * 1.45;
+          const ly = Math.sin(u * Math.PI * 0.78) * 0.48 - u * u * droop * 0.75;
+          const lz = v * width;
+
+          const stemY = attachH * currentStemTop;
+          const stemBend = Math.sin(attachH * Math.PI) * 0.14 + Math.pow(attachH, 2) * droop * 0.55;
+
+          const rotY = leafIdx * 1.25;
+          const rx = lx * Math.cos(rotY) - lz * Math.sin(rotY);
+          const rz = lx * Math.sin(rotY) + lz * Math.cos(rotY);
+
+          positions[i3] = stemBend + rx;
+          positions[i3 + 1] = stemY + ly;
+          positions[i3 + 2] = rz;
+
+          tempColor.copy(colCyan).lerp(colWhiteCore, (1 - Math.abs(v)) * 0.35).lerp(colDead, droop * 0.85);
+          if (leafGrow <= 0.01) tempColor.setRGB(0, 0, 0);
+        }
+        else if (type === 3) {
+          const ring = pRing[i];
+          const ringOpen = smoothstep(19 + ring * 2.0, 36 + ring * 2.0, currentDay);
+          const angle = pData1[i];
+          const v = pData2[i] * ringOpen;
+          const u = pData3[i];
+
+          const petalLength = (1.1 + ring * 0.22) * (1 - droop * 0.18);
+          // Forma de pétalo puntiagudo elegante con curvatura
+          const petalWidth = (0.26 + ring * 0.045) * Math.sin(Math.pow(v, 0.68) * Math.PI);
+          const cupCurve = (1 - u * u) * 0.12 * Math.sin(v * Math.PI);
+
+          const tilt = 0.22 + ring * 0.21 * ringOpen + droop * 0.78;
+          const rDist = v * petalLength * Math.sin(tilt);
+          const hOffset = v * petalLength * Math.cos(tilt) + cupCurve - Math.pow(v, 2.1) * droop * 0.7;
+
+          const px = rDist;
+          const pz = u * 
